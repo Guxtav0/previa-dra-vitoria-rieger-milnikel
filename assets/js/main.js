@@ -1,189 +1,199 @@
-(() => {
-  // 1. Mobile Menu
+/* ==========================================================================
+   Dra. Vitória Rieger Milnikel — Interactions, Parallax, Gallery & Lightbox
+   ========================================================================== */
+document.addEventListener('DOMContentLoaded', () => {
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Scroll progress bar
+  const progressBar = document.querySelector('.scroll-progress');
+  const updateProgress = () => {
+    const max = document.documentElement.scrollHeight - window.innerHeight;
+    const ratio = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+    if (progressBar) progressBar.style.transform = `scaleX(${ratio})`;
+  };
+  window.addEventListener('scroll', updateProgress, { passive: true });
+  updateProgress();
+
+  // Mobile drawer
   const toggle = document.querySelector('.menu-toggle');
-  const menu = document.getElementById('mobile-menu');
-  if (toggle && menu) {
+  const drawer = document.getElementById('mobile-drawer');
+  if (toggle && drawer) {
+    const closeDrawer = () => {
+      drawer.hidden = true;
+      toggle.setAttribute('aria-expanded', 'false');
+    };
     toggle.addEventListener('click', () => {
-      const expanded = toggle.getAttribute('aria-expanded') === 'true';
-      toggle.setAttribute('aria-expanded', String(!expanded));
-      menu.hidden = expanded;
+      const open = drawer.hidden;
+      drawer.hidden = !open;
+      toggle.setAttribute('aria-expanded', String(open));
     });
-    menu.querySelectorAll('a').forEach((link) => {
-      link.addEventListener('click', () => {
-        toggle.setAttribute('aria-expanded', 'false');
-        menu.hidden = true;
+    drawer.querySelectorAll('a').forEach(a => a.addEventListener('click', closeDrawer));
+    window.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
+  }
+
+  // Section HUD observer
+  const hudLinks = [...document.querySelectorAll('.hud-dot')];
+  const sections = [...document.querySelectorAll('main > section[id]')];
+  if (hudLinks.length && sections.length && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          const id = entry.target.id;
+          hudLinks.forEach(l => l.classList.toggle('is-active', l.dataset.hud === id));
+        }
       });
-    });
+    }, { threshold: 0.45 });
+    sections.forEach(s => io.observe(s));
   }
 
-  // 2. DentalPro Light/Dark Mode Toggle
-  const themeBtn = document.querySelector('[data-theme-toggle]');
-  if (themeBtn) {
-    themeBtn.addEventListener('click', () => {
-      const isDark = document.body.classList.toggle('theme-dark');
-      themeBtn.setAttribute('aria-pressed', String(isDark));
-      themeBtn.textContent = isDark ? '☀ Modo Claro' : '☾ Modo Escuro';
+  // Interactive treatments selector -> notifies aligner angle
+  const specItems = [...document.querySelectorAll('.spec-item')];
+  const activateSpec = item => {
+    specItems.forEach(el => {
+      const active = el === item;
+      el.classList.toggle('is-active', active);
+      el.setAttribute('aria-selected', String(active));
     });
-  }
-
-  // 3. DentalPro Accordion + Live Image Preview (explicit scrollHeight)
-  const dpItems = Array.from(document.querySelectorAll('[data-dp-acc]'));
-  const dpPreview = document.getElementById('dp-preview-img');
-  const closeDp = (item) => {
-    const p = item.querySelector('.dp-acc-panel');
-    const b = item.querySelector('.dp-acc-trigger');
-    if (!p || !item.classList.contains('is-active')) return;
-    p.style.height = `${p.scrollHeight}px`;
-    void p.offsetHeight;
-    item.classList.remove('is-active');
-    if (b) b.setAttribute('aria-expanded', 'false');
-    p.style.height = '0px';
+    const mode = item.dataset.alignerMode;
+    window.dispatchEvent(new CustomEvent('vitoria:aligner-mode', { detail: { mode } }));
   };
-  const openDp = (item) => {
-    const p = item.querySelector('.dp-acc-panel');
-    const b = item.querySelector('.dp-acc-trigger');
-    if (!p) return;
-    item.classList.add('is-active');
-    if (b) b.setAttribute('aria-expanded', 'true');
-    p.style.height = `${p.scrollHeight}px`;
-    const imgSrc = item.getAttribute('data-img');
-    if (dpPreview && imgSrc) dpPreview.src = imgSrc;
-  };
-  dpItems.forEach((item) => {
-    const b = item.querySelector('.dp-acc-trigger');
-    const p = item.querySelector('.dp-acc-panel');
-    if (!b || !p) return;
-    p.style.height = item.classList.contains('is-active') ? 'auto' : '0px';
-    p.addEventListener('transitionend', (e) => {
-      if (e.propertyName === 'height' && item.classList.contains('is-active')) p.style.height = 'auto';
-    });
-    b.addEventListener('click', () => {
-      const active = item.classList.contains('is-active');
-      dpItems.forEach((o) => { if (o !== item) closeDp(o); });
-      if (active) closeDp(item); else openDp(item);
-    });
+  specItems.forEach(item => {
+    item.addEventListener('click', () => activateSpec(item));
+    item.addEventListener('mouseenter', () => activateSpec(item));
   });
 
-  // 4. Filterable Grids (DENTRAL & Happy Dental)
-  document.querySelectorAll('[data-filter-group]').forEach((group) => {
-    const btns = Array.from(group.querySelectorAll('[data-filter]'));
-    const cards = Array.from(group.querySelectorAll('[data-category]'));
-    btns.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const cat = btn.getAttribute('data-filter');
-        btns.forEach((b) => b.classList.toggle('is-active', b === btn));
-        cards.forEach((c) => {
-          const match = cat === 'todos' || c.getAttribute('data-category') === cat;
-          c.classList.toggle('is-hidden', !match);
-        });
-      });
-    });
-  });
-
-  // 5. Tabs (Dently, Free Dental Care, Patient Portal)
-  document.querySelectorAll('[data-tabs]').forEach((shell) => {
-    const tabs = Array.from(shell.querySelectorAll('[data-tab-target]'));
-    const panels = Array.from(shell.querySelectorAll('[role="tabpanel"]'));
-    tabs.forEach((tab) => {
-      tab.addEventListener('click', () => {
-        const id = tab.getAttribute('data-tab-target');
-        tabs.forEach((t) => {
-          const on = t === tab;
-          t.classList.toggle('is-active', on);
-          t.setAttribute('aria-selected', String(on));
-        });
-        panels.forEach((p) => {
-          p.hidden = p.id !== id;
-        });
-      });
-    });
-  });
-
-  // 6. Stepper / Carousel (Dental Landing Page)
-  const carousel = document.querySelector('[data-carousel]');
-  if (carousel) {
-    const slides = Array.from(carousel.querySelectorAll('[data-slide]'));
-    const dots = Array.from(carousel.querySelectorAll('[data-slide-to]'));
-    const prev = carousel.querySelector('[data-prev]');
-    const next = carousel.querySelector('[data-next]');
-    let idx = 0;
-    const show = (n) => {
-      idx = (n + slides.length) % slides.length;
-      slides.forEach((s, i) => { s.hidden = i !== idx; });
-      dots.forEach((d, i) => {
-        d.classList.toggle('is-active', i === idx);
-        d.setAttribute('aria-current', i === idx ? 'true' : 'false');
-      });
-    };
-    if (prev) prev.addEventListener('click', () => show(idx - 1));
-    if (next) next.addEventListener('click', () => show(idx + 1));
-    dots.forEach((d, i) => d.addEventListener('click', () => show(i)));
-  }
-
-  // 7. FAQ Accordion (explicit scrollHeight)
-  document.querySelectorAll('[data-faq]').forEach((item) => {
-    const btn = item.querySelector('.faq-trigger');
-    const panel = item.querySelector('.faq-panel');
-    if (!btn || !panel) return;
+  // FAQ accordion
+  document.querySelectorAll('.faq-btn').forEach(btn => {
     btn.addEventListener('click', () => {
-      const open = item.classList.contains('is-open');
-      if (open) {
-        panel.style.height = `${panel.scrollHeight}px`;
-        void panel.offsetHeight;
-        item.classList.remove('is-open');
-        btn.setAttribute('aria-expanded', 'false');
-        panel.style.height = '0px';
-      } else {
-        item.classList.add('is-open');
-        btn.setAttribute('aria-expanded', 'true');
-        panel.style.height = `${panel.scrollHeight}px`;
-      }
-    });
-    panel.addEventListener('transitionend', (e) => {
-      if (e.propertyName === 'height' && item.classList.contains('is-open')) panel.style.height = 'auto';
+      const item = btn.closest('.faq-item');
+      const open = !item.classList.contains('is-open');
+      item.classList.toggle('is-open', open);
+      btn.setAttribute('aria-expanded', String(open));
     });
   });
 
-  // 8. Scroll Progress Bar
-  const bar = document.querySelector('.scroll-progress');
-  if (bar) {
-    const onScroll = () => {
-      const max = document.documentElement.scrollHeight - window.innerHeight;
-      const pct = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
-      bar.style.transform = `scaleX(${pct})`;
+  // Draggable interactive gallery + progress bar + lightbox
+  const track = document.getElementById('gallery-track');
+  const galPrev = document.getElementById('gal-prev');
+  const galNext = document.getElementById('gal-next');
+  const galCount = document.getElementById('gallery-count');
+  const galBar = document.getElementById('gallery-bar');
+  const cards = [...document.querySelectorAll('.gallery-card')];
+
+  const syncGallery = () => {
+    if (!track || !cards.length) return;
+    const maxScroll = Math.max(1, track.scrollWidth - track.clientWidth);
+    const ratio = Math.min(1, Math.max(0, track.scrollLeft / maxScroll));
+    const idx = Math.min(cards.length, Math.max(1, Math.round(ratio * (cards.length - 1)) + 1));
+    if (galCount) galCount.textContent = `${String(idx).padStart(2, '0')} / ${String(cards.length).padStart(2, '0')}`;
+    if (galBar) galBar.style.width = `${Math.max(20, ratio * 100)}%`;
+  };
+
+  if (track) {
+    track.addEventListener('scroll', syncGallery, { passive: true });
+    let down = false, startX = 0, scrollStart = 0;
+    track.addEventListener('pointerdown', e => {
+      if (e.target.closest('button')) return;
+      down = true;
+      startX = e.clientX;
+      scrollStart = track.scrollLeft;
+      track.classList.add('is-dragging');
+    });
+    window.addEventListener('pointermove', e => {
+      if (!down) return;
+      track.scrollLeft = scrollStart - (e.clientX - startX);
+    }, { passive: true });
+    window.addEventListener('pointerup', () => {
+      down = false;
+      track.classList.remove('is-dragging');
+    });
+
+    const stepCard = dir => {
+      const w = cards[0]?.getBoundingClientRect().width || 360;
+      track.scrollBy({ left: dir * (w + 20), behavior: 'smooth' });
     };
-    window.addEventListener('scroll', onScroll, { passive: true });
-    onScroll();
+    galPrev?.addEventListener('click', () => stepCard(-1));
+    galNext?.addEventListener('click', () => stepCard(1));
+    syncGallery();
   }
 
-  // 9. GSAP + ScrollTrigger choreography (Emil Kowalski / site-motion-3d compliant)
-  if (window.gsap) {
-    if (window.ScrollTrigger) window.gsap.registerPlugin(window.ScrollTrigger);
-    const mm = window.gsap.matchMedia();
-    mm.add('(prefers-reduced-motion: no-preference)', () => {
-      const heroEls = document.querySelectorAll('[data-hero-anim]');
-      if (heroEls.length) {
-        window.gsap.fromTo(
-          heroEls,
-          { opacity: 0, y: 18, scale: 0.97 },
-          { opacity: 1, y: 0, scale: 1, duration: 0.58, stagger: 0.08, ease: 'power3.out', clearProps: 'transform,opacity' }
-        );
-      }
-      document.querySelectorAll('[data-reveal]').forEach((el) => {
-        window.gsap.fromTo(
-          el,
-          { opacity: 0, y: 20, scale: 0.98 },
-          {
-            opacity: 1,
-            y: 0,
-            scale: 1,
-            duration: 0.55,
-            ease: 'power3.out',
-            clearProps: 'transform,opacity',
-            scrollTrigger: window.ScrollTrigger ? { trigger: el, start: 'top 90%', once: true } : undefined,
-          }
-        );
+  // Lightbox
+  const lb = document.getElementById('lightbox');
+  const lbImg = document.getElementById('lb-img');
+  const lbCap = document.getElementById('lb-cap');
+  let lbIndex = 0;
+  const lbData = cards.map(c => ({
+    src: c.querySelector('img')?.src || '',
+    alt: c.querySelector('img')?.alt || '',
+    cap: `${c.querySelector('h3')?.textContent || ''} — ${c.querySelector('p')?.textContent || ''}`
+  }));
+
+  const showLightbox = idx => {
+    if (!lb || !lbData.length) return;
+    lbIndex = (idx + lbData.length) % lbData.length;
+    lbImg.src = lbData[lbIndex].src;
+    lbImg.alt = lbData[lbIndex].alt;
+    lbCap.textContent = lbData[lbIndex].cap;
+    lb.hidden = false;
+  };
+  const closeLightbox = () => { if (lb) lb.hidden = true; };
+
+  cards.forEach((c, i) => {
+    c.querySelector('.gallery-zoom')?.addEventListener('click', () => showLightbox(i));
+    c.querySelector('.gallery-media img')?.addEventListener('click', () => showLightbox(i));
+  });
+  document.getElementById('lb-close')?.addEventListener('click', closeLightbox);
+  document.getElementById('lb-prev')?.addEventListener('click', () => showLightbox(lbIndex - 1));
+  document.getElementById('lb-next')?.addEventListener('click', () => showLightbox(lbIndex + 1));
+  lb?.addEventListener('click', e => { if (e.target === lb) closeLightbox(); });
+  window.addEventListener('keydown', e => {
+    if (!lb || lb.hidden) return;
+    if (e.key === 'Escape') closeLightbox();
+    if (e.key === 'ArrowLeft') showLightbox(lbIndex - 1);
+    if (e.key === 'ArrowRight') showLightbox(lbIndex + 1);
+  });
+
+  // GSAP stagger entrance + smooth parallax (respecting prefers-reduced-motion)
+  if (!reducedMotion && window.gsap && window.ScrollTrigger) {
+    gsap.registerPlugin(ScrollTrigger);
+
+    const heroKids = document.querySelectorAll('[data-hero-stagger] > *');
+    if (heroKids.length) {
+      gsap.from(heroKids, {
+        y: 26,
+        opacity: 0,
+        duration: 0.72,
+        stagger: 0.09,
+        ease: 'power3.out',
+        clearProps: 'transform,opacity'
+      });
+    }
+
+    document.querySelectorAll('[data-reveal]').forEach(el => {
+      gsap.from(el, {
+        y: 30,
+        opacity: 0,
+        duration: 0.75,
+        ease: 'power3.out',
+        clearProps: 'transform,opacity',
+        scrollTrigger: { trigger: el, start: 'top 84%', once: true }
+      });
+    });
+
+    document.querySelectorAll('[data-parallax-y]').forEach(img => {
+      gsap.to(img, {
+        yPercent: 10,
+        ease: 'none',
+        scrollTrigger: { trigger: img.closest('figure') || img, start: 'top bottom', end: 'bottom top', scrub: 0.6 }
+      });
+    });
+
+    document.querySelectorAll('[data-parallax-x]').forEach(word => {
+      gsap.to(word, {
+        xPercent: -14,
+        ease: 'none',
+        scrollTrigger: { trigger: word.closest('section'), start: 'top bottom', end: 'bottom top', scrub: 0.6 }
       });
     });
   }
-})();
+});
